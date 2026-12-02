@@ -101,3 +101,42 @@ These are generated fixtures, not proof of every camera, container or DNG opcode
 The [short HOWTO](https://github.com/firstpair/dng-compare/blob/main/HOWTO.md) gives the first comparison workflow. The full manual covers installation, every command, reports, metadata queries, bounded worker scheduling, exact preservation and restore. Its reproducible example uses generated images, so readers can rehearse the process before involving their own photographs.
 
 For an archive with years of metadata changes, the useful result is an explicit account: which samples have an equal copy, which settings differ, which original bytes remain recoverable and which files still need investigation. DNG Compare keeps those answers attached to the files that produced them.
+
+## Update, 2026-12-02: DNG Compare 2.1.0
+
+This post described the first edition: a set of tools, each with its own command and output directory. The [manual](https://firstpair.org/books/dng-compare/) is now in its second edition, at 2.1.0, and three things have changed since.
+
+### One command, one archive
+
+The tools are joined under one command, `dngc`, which writes one kind of archive and behaves the same in OCaml, OxCaml, Rust and Python:
+
+```sh
+dngc run LEFT RIGHT ARCHIVE                  # compare and preserve the whole LEFT tree
+dngc status ARCHIVE                          # what the archive holds
+dngc verify ARCHIVE --restore-sample N       # check; rebuild N at random
+dngc restore ARCHIVE REL OUTPUT              # rebuild one file
+dngc versions ARCHIVE [REL]                  # current and earlier contents
+dngc query ARCHIVE files TAG                 # files where TAG changed
+```
+
+An archive is one directory. `report/` holds the comparison, `bytes/` the preserved files as deltas and full copies with one record per file, and `metadata/` the searchable metadata of both sides. `ls`, `drop`, `trash` and `keep` manage records, and a dropped record goes to a trash folder before anything is removed. The archive format is written down as a specification, `dngc-archive-1`, with a conformance suite, for anyone who reads or writes an archive with their own code.
+
+### Preservation is the default
+
+In the first edition, comparison was the main command and preservation a separate step. Now `dngc run` preserves unless told `--bytes none`. Three things met in practice decided it.
+
+- **Raw-equal is not a backup.** On one real archive, 480,069 pairs of DNGs had identical raw samples on both volumes, and every one of them differed somewhere else: XMP, previews, develop history. A deletion based on raw equality would have lost all of that.
+- **A preview can look fine while the file is broken.** On the same archive, 77 original DNGs had been cut short by an interrupted copy years earlier. Their embedded previews sit early in the file and survived, so the files looked normal in a browser. Only a comparison of the raw pixels showed them.
+- **Files nobody listed are often the unique ones.** Sidecars, a renamed export and temporary files have no counterpart, and a whole-tree run keeps them as full copies.
+
+The cost was small: on that archive, half a million pairs needed about 10 GB of deltas for about 18 TB of source files.
+
+### Skeletons: a reference that is still in use
+
+A delta is cheap because the reference file holds the bytes, and fragile for the same reason. The reference is usually the working library. When Lightroom writes a rating or an exposure adjustment into a DNG, the file's SHA-256 changes and every record that names it stops restoring.
+
+Version 2.1 adds skeletons. A raw file is a small amount of structure around a few large blocks: the raw strips or tiles, the previews, the maker notes. An edit rewrites the structure and carries the blocks over unchanged. `dngc skeleton build` keeps, for each reference file, only the bytes outside the blocks, a few kilobytes, with a mark for each block. A reference that has since been edited is then rebuilt as it was from the skeleton and the edited file, and checked by SHA-256.
+
+This was measured before it was built. One archive held 498,128 deltas between an older copy of a library and the same library after years of use in Lightroom Classic and Photo Mechanic. Of those, 497,790 were smaller than 4 KB.
+
+The same cut is now shared across the tools: [phidentify](https://firstpair.org/books/phidentify/) computes skeletons, [phindex](https://firstpair.org/books/phindex/) stores one for every file it reads, and [The FirstPair Photo Stack](https://firstpair.org/books/photostack/) shows how the books fit together.
